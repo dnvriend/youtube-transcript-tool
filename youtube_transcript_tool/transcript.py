@@ -197,6 +197,41 @@ def download_transcript(url: str, language: str | None = None, output_format: st
     return format_transcript(fetched_transcript, output_format)
 
 
+def format_markdown_document(
+    title: str, apa_citation: str, description: str, transcript: str
+) -> str:
+    """Format video metadata and transcript as a markdown document.
+
+    Args:
+        title: Video title
+        apa_citation: Formatted APA7 citation string
+        description: Video description
+        transcript: Transcript text content
+
+    Returns:
+        Formatted markdown document string
+    """
+    logger.debug("Formatting markdown document for: %s", title)
+
+    parts = [
+        f"# {title}",
+        "",
+        "## APA Citation",
+        "",
+        apa_citation,
+        "",
+        "## Description",
+        "",
+        description.strip() if description else "(No description available)",
+        "",
+        "## Transcript",
+        "",
+        transcript.strip(),
+    ]
+
+    return "\n".join(parts)
+
+
 def translate_transcript(url: str, target_language: str, output_format: str = "text") -> str:
     """Download and translate YouTube transcript to target language.
 

@@ -1,11 +1,13 @@
 [project]
 name = "youtube-transcript-tool"
-version = "0.1.0"
+version = "0.2.0"
 description = "A Python CLI tool"
 requires-python = ">=3.14"
 dependencies = [
     "click>=8.1.7",
     "youtube-transcript-api>=1.2.3",
+    "yt-dlp>=2025.1.0",
+    "python-slugify>=8.0.1",
 ]
 authors = [
     {name = "Dennis Vriend", email = "dvriend@ilionx.com"}

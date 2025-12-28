@@ -7,10 +7,13 @@ and has been reviewed and tested by a human.
 import click
 
 from youtube_transcript_tool.completion import completion_command
+from youtube_transcript_tool.filename import to_apa7_filename
 from youtube_transcript_tool.logging_config import get_logger, setup_logging
+from youtube_transcript_tool.metadata import fetch_video_metadata, format_apa_citation
 from youtube_transcript_tool.transcript import (
     SUPPORTED_FORMATS,
     download_transcript,
+    format_markdown_document,
     list_transcripts,
     translate_transcript,
 )
@@ -25,7 +28,7 @@ logger = get_logger(__name__)
     count=True,
     help="Enable verbose output (use -v for INFO, -vv for DEBUG, -vvv for TRACE)",
 )
-@click.version_option(version="0.1.0")
+@click.version_option(version="0.2.0")
 @click.pass_context
 def main(ctx: click.Context, verbose: int) -> None:
     """YouTube transcript downloader with multiple output formats.
@@ -71,7 +74,13 @@ def main(ctx: click.Context, verbose: int) -> None:
 @click.option(
     "-l",
     "--language",
-    help="Preferred language code (e.g., en, de, es)",
+    help="Preferred language code (e.g., en, de, es). Shows available languages.",
+)
+@click.option(
+    "--stdout",
+    is_flag=True,
+    default=False,
+    help="Output to stdout instead of writing to file",
 )
 @click.pass_context
 def download_command(
@@ -79,22 +88,31 @@ def download_command(
     url: str,
     output_format: str,
     language: str | None,
+    stdout: bool,
 ) -> None:
-    """Download YouTube video transcript with optional format and language.
+    """Download YouTube video transcript to a kebab-case named file.
+
+    By default, writes to a markdown file with the video title as filename
+    (kebab-case). Use --stdout to print to terminal instead.
+
+    For text format, the file includes title, description, and transcript sections.
+    Other formats (json, srt, webvtt) contain only the transcript.
 
     \b
     Examples:
-        # Download English transcript as plain text
+        # Download to APA7-style .md file (default)
         youtube-transcript-tool download "https://www.youtube.com/watch?v=VIDEO_ID"
+        # Output: channel-name-2024-video-title.md
 
-        # Download German transcript
+        # Print to stdout instead of file
+        youtube-transcript-tool download "URL" --stdout
+
+        # Download in German
         youtube-transcript-tool download "URL" --language de
 
-        # Download as JSON format
-        youtube-transcript-tool download "URL" --format json
-
-        # Download German transcript as SRT subtitles
-        youtube-transcript-tool download "URL" -l de -f srt
+        # Download as SRT subtitles
+        youtube-transcript-tool download "URL" --format srt
+        # Output: channel-name-2024-video-title.srt
 
         # With verbose logging
         youtube-transcript-tool -v download "URL"
@@ -106,8 +124,60 @@ def download_command(
     logger.debug("Running with verbose level: %d", verbose)
 
     try:
+        # Fetch video metadata (title, description)
+        click.echo("Fetching video metadata...", err=True)
+        metadata = fetch_video_metadata(url)
+        click.echo(f"Title: {metadata.title}", err=True)
+
+        # List available transcripts
+        transcripts = list_transcripts(url)
+        if transcripts:
+            lang_list = ", ".join(
+                f"{t['language_code']}" + (" (default)" if idx == 0 else "")
+                for idx, t in enumerate(transcripts)
+            )
+            click.echo(f"Available languages: {lang_list}", err=True)
+
+        # Download transcript
+        selected_lang = language or (transcripts[0]["language_code"] if transcripts else None)
+        click.echo(f"Downloading transcript: {selected_lang or 'default'}", err=True)
+
         transcript = download_transcript(url, language=language, output_format=output_format)
-        click.echo(transcript)
+
+        # Determine file extension based on format
+        ext_map = {"text": ".md", "json": ".json", "srt": ".srt", "webvtt": ".vtt"}
+        extension = ext_map.get(output_format, ".md")
+
+        # Generate APA citation
+        apa_citation = format_apa_citation(metadata)
+
+        # Format output content
+        if output_format == "text":
+            # Text format gets full markdown document with metadata
+            content = format_markdown_document(
+                title=metadata.title,
+                apa_citation=apa_citation,
+                description=metadata.description,
+                transcript=transcript,
+            )
+        else:
+            # Other formats (json, srt, webvtt) are transcript only
+            content = transcript
+
+        # Output to stdout or file
+        if stdout:
+            click.echo(content)
+        else:
+            filename = to_apa7_filename(
+                channel=metadata.channel,
+                upload_date=metadata.upload_date,
+                title=metadata.title,
+                extension=extension,
+            )
+            with open(filename, "w", encoding="utf-8") as f:
+                f.write(content)
+            click.echo(f"Wrote: {filename}", err=True)
+
         logger.info("youtube-transcript-tool completed")
     except ValueError as e:
         logger.error("Error: %s", str(e))
